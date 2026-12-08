@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="CryptoMonitor.runsettings" />
+    <File Path="README.md" />
+  </Folder>
+  <Project Path="src/CryptoMonitor.Analysis/CryptoMonitor.Analysis.csproj" Id="f2d3e592-5f4a-4dfc-b549-fef00e139a7c" />
+  <Project Path="src/CryptoMonitor.Domain/CryptoMonitor.Domain.csproj" Id="6cecbcf8-f7ae-4068-bae2-a20495c47743" />
+  <Project Path="src/CryptoMonitor.Functions/CryptoMonitor.Functions.csproj" />
+  <Project Path="src/CryptoMonitor.Infrastructure/CryptoMonitor.Infrastructure.csproj" Id="70962eba-2b30-4a15-87a6-7fe436a88282" />
+  <Project Path="tests/CryptoMonitor.Tests/CryptoMonitor.Tests.csproj" Id="ef96e12f-b0f8-480b-9d0d-1daf400d125f" />
+</Solution>
