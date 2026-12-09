@@ -38,11 +38,10 @@ public sealed class TelegramNotificationMessageFormatterTests
 
         Assert.Contains("<b>🟢 BUY CONFIRMED</b>", message);
         Assert.Contains("<b>ZEC / USDT</b>", message);
-        Assert.Contains("<b>Timeframe:</b> 4H", message);
-        Assert.Contains("<b>Strength:</b> Strong", message);
-        Assert.Contains("<b>Trigger Price:</b> 250.5 USDT", message);
-        Assert.Contains("<b>Generated:</b>", message);
-        Assert.Contains("18:00:00 (UTC+08:00)", message);
+        Assert.Contains("4H timeframe · Strong strength", message);
+        Assert.Contains("<b>Trigger Price: 250.5 USDT</b>", message);
+        Assert.Contains("Generated:", message);
+        Assert.Contains("18:00 (UTC+08:00)", message);
         Assert.Contains("01 Dec 2026", message);
 
         Assert.DoesNotContain("Trade Setup", message);
@@ -194,11 +193,11 @@ public sealed class TelegramNotificationMessageFormatterTests
 
         Assert.Contains("• <b>Moving Average:</b> EMA 20 and EMA 50 do not confirm bearish alignment. [Opposes]", message);
         Assert.Contains("• <b>Market Trend:</b> Sideways. [Opposes]", message);
-        Assert.Contains("• <b>MACD:</b> MACD confirms bearish momentum. [Supports]", message);
-        Assert.Contains("• <b>RSI:</b> RSI supports bearish momentum. [Supports]", message);
+        Assert.Contains("• <b>MACD:</b> Confirms bearish momentum. [Supports]", message);
+        Assert.Contains("• <b>RSI:</b> Supports bearish momentum. [Supports]", message);
         Assert.Contains("• <b>ADX:</b> Trend strength is weak. [Neutral]", message);
         Assert.Contains("• <b>Volume:</b> Below average volume. [Neutral]", message);
-        Assert.Contains("• Support ($742.02) / Resistance ($808.78). [Neutral]", message);
+        Assert.Contains("• <b>Support ($742.02) / Resistance ($808.78).</b> [Neutral]", message);
         Assert.Contains("• <b>Price Action:</b> Bullish Engulfing. [Opposes]", message);
         Assert.Equal(1, message.Split("Support ($742.02)").Length - 1);
     }
