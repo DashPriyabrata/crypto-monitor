@@ -15,7 +15,7 @@ permissions:
 
 env:
   DOTNET_VERSION: '10.0.x'
-  SOLUTION_PATH: 'CryptoMonitor.sln'
+  SOLUTION_PATH: 'CryptoMonitor.slnx'
   FUNCTIONS_PROJECT: 'src/CryptoMonitor.Functions/CryptoMonitor.Functions.csproj'
   AZURE_FUNCTIONAPP_NAME: 'func-cryptomonitor-prod'
 
