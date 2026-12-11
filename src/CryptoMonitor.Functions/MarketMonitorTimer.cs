@@ -4,7 +4,9 @@ using CryptoMonitor.Analysis.MarketData.Interfaces;
 using CryptoMonitor.Analysis.Notifications.Interfaces;
 using CryptoMonitor.Domain.Enums;
 using CryptoMonitor.Domain.Trading;
+using CryptoMonitor.Functions.Configuration;
 using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.Options;
 
 namespace CryptoMonitor.Functions;
 
@@ -16,9 +18,11 @@ public class MarketMonitorTimer
     private readonly IMarketIndicatorCalculator _marketIndicatorCalculator;
     private readonly IAlertProcessingService _alertProcessingService;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly MarketMonitorOptions _options;
 
     public MarketMonitorTimer(ILoggerFactory loggerFactory, IMarketDataSource marketDataSource, IMarketCandleRepository marketCandleRepository,
-        IMarketIndicatorCalculator marketIndicatorCalculator, IAlertProcessingService alertProcessingService, IServiceScopeFactory scopeFactory)
+        IMarketIndicatorCalculator marketIndicatorCalculator, IAlertProcessingService alertProcessingService, IServiceScopeFactory scopeFactory,
+        IOptions<MarketMonitorOptions> options)
     {
         _logger = loggerFactory.CreateLogger<MarketMonitorTimer>();
         _marketDataSource = marketDataSource;
@@ -26,6 +30,7 @@ public class MarketMonitorTimer
         _marketIndicatorCalculator = marketIndicatorCalculator;
         _alertProcessingService = alertProcessingService;
         _scopeFactory = scopeFactory;
+        _options = options.Value;
     }
 
     [Function("MarketMonitorTimer")]
@@ -38,17 +43,11 @@ public class MarketMonitorTimer
             _logger.LogInformation("Next timer schedule at: {nextSchedule}", myTimer.ScheduleStatus.Next);
         }
 
-        var pairs = new[]
-        {
-            (BaseAsset: "DASH", QuoteAsset: "USDT"),
-            (BaseAsset: "ZEC", QuoteAsset: "USDT")
-        };
-
-        foreach (var pair in pairs)
+        foreach (var baseAsset in _options.ParsedBaseAssets)
         {
             try
             {
-                await ProcessPairAsync(pair.BaseAsset, pair.QuoteAsset, cancellationToken);
+                await ProcessPairAsync(baseAsset, "USDT", cancellationToken);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -58,9 +57,8 @@ public class MarketMonitorTimer
             {
                 _logger.LogError(
                     exception,
-                    "Failed to process market data for {BaseAsset}{QuoteAsset}. Continuing with the next pair.",
-                    pair.BaseAsset,
-                    pair.QuoteAsset);
+                    "Failed to process market data for {BaseAsset}USDT. Continuing with the next pair.",
+                    baseAsset);
             }
         }
     }
@@ -88,8 +86,7 @@ public class MarketMonitorTimer
             await _marketCandleRepository.UpsertAsync(candle, cancellationToken);
         }
 
-        _logger.LogInformation(
-            "Persisted {CandleCount} candles for {Pair}. Latest stored open time: {LatestOpenTime}",
+        _logger.LogInformation("Persisted {CandleCount} candles for {Pair}. Latest stored open time: {LatestOpenTime}",
             candles.Count,
             symbol,
             candles.Count > 0 ? candles[^1].OpenTimeUtc : latestOpenTime);

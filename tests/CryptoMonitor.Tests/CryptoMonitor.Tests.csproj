@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\CryptoMonitor.Analysis\CryptoMonitor.Analysis.csproj" />
     <ProjectReference Include="..\..\src\CryptoMonitor.Domain\CryptoMonitor.Domain.csproj" />
+    <ProjectReference Include="..\..\src\CryptoMonitor.Functions\CryptoMonitor.Functions.csproj" />
     <ProjectReference Include="..\..\src\CryptoMonitor.Infrastructure\CryptoMonitor.Infrastructure.csproj" />
   </ItemGroup>
 
