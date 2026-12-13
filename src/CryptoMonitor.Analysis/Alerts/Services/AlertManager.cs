@@ -7,8 +7,15 @@ namespace CryptoMonitor.Analysis.Alerts.Services;
 
 public sealed class AlertManager : IAlertManager
 {
+    private static readonly TimeSpan MaximumEpisodeDuration = TimeSpan.FromHours(24);
+
     public AlertManagementResult Process(TradeSignal? signal, AlertTrackingState? currentState, DateTimeOffset evaluatedAtUtc)
     {
+        if (currentState?.EpisodeStartedAtUtc is { } episodeStartedAtUtc && evaluatedAtUtc - episodeStartedAtUtc >= MaximumEpisodeDuration)
+        {
+            currentState = null;
+        }
+
         // No signal means the current episode has ended.
         if (signal is null)
         {

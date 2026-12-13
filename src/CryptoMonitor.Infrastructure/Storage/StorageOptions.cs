@@ -4,5 +4,5 @@ public sealed class StorageOptions
 {
     public const string SectionName = "StorageOptions";
 
-    public Dictionary<string, string> Tables { get; set; } = new();
+    public Dictionary<string, string> Tables { get; set; } = [];
 }

@@ -62,7 +62,7 @@ public sealed class TelegramNotificationMessageFormatter : INotificationMessageF
         if (alert.Evidence.Count > 0)
         {
             message.Add(string.Empty);
-            message.Add("<b>Evidence</b>");
+            message.Add("<b>Evidence:</b>");
 
             var supportResistanceAdded = false;
 

@@ -8,4 +8,5 @@ public static class StorageTableNames
     public const string NotificationDeliveryClaims = nameof(NotificationDeliveryClaims);
     public const string PairNotificationClaims = nameof(PairNotificationClaims);
     public const string MarketCandles = nameof(MarketCandles);
+    public const string SignalCandidateStates = nameof(SignalCandidateStates);
 }

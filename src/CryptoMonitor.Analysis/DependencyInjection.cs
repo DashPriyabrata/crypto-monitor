@@ -35,6 +35,7 @@ public static class DependencyInjection
         services.AddSingleton<IMarketTrendCalculator, MarketTrendCalculator>();
 
         services.AddSingleton<ISignalGenerator, SignalGenerator>();
+        services.AddSingleton<ISignalPersistenceService, SignalPersistenceService>();
         services.AddSingleton<IAlertManager, AlertManager>();
 
         services.AddSingleton<IAlertProcessingService, AlertProcessingService>();

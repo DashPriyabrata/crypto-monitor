@@ -27,11 +27,8 @@ public sealed class AlertProcessingServiceTests
         };
 
         var repository = new FakeAlertTrackingStateRepository();
-
-        var service = new AlertProcessingService(
-            signalGenerator,
-            alertManager,
-            repository);
+        var signalPersistenceService = new FakeSignalPersistenceService(signal);
+        var service = new AlertProcessingService(signalGenerator, signalPersistenceService, alertManager, repository);
 
         var snapshot = CreateSnapshot();
         var evaluatedAt = DateTimeOffset.UtcNow;
@@ -52,7 +49,6 @@ public sealed class AlertProcessingServiceTests
     public async Task ProcessAsync_NoSignalAndExistingState_DeletesState()
     {
         var currentState = CreateState();
-
         var signalGenerator = new FakeSignalGenerator(null);
 
         var alertManager = new FakeAlertManager
@@ -69,7 +65,9 @@ public sealed class AlertProcessingServiceTests
             }
         };
 
-        var service = new AlertProcessingService(signalGenerator, alertManager, repository);
+        //var service = new AlertProcessingService(signalGenerator, alertManager, repository);
+        var signalPersistenceService = new FakeSignalPersistenceService(null);
+        var service = new AlertProcessingService(signalGenerator, signalPersistenceService, alertManager, repository);
 
         var snapshot = CreateSnapshot();
 
@@ -94,7 +92,9 @@ public sealed class AlertProcessingServiceTests
 
         var repository = new FakeAlertTrackingStateRepository();
 
-        var service = new AlertProcessingService(signalGenerator, alertManager, repository);
+        //var service = new AlertProcessingService(signalGenerator, alertManager, repository);
+        var signalPersistenceService = new FakeSignalPersistenceService(null);
+        var service = new AlertProcessingService(signalGenerator, signalPersistenceService, alertManager, repository);
 
         await service.ProcessAsync(CreateSnapshot(), DateTimeOffset.UtcNow);
 
@@ -106,8 +106,8 @@ public sealed class AlertProcessingServiceTests
     public async Task ProcessAsync_ConcurrencyConflict_ReloadsStateAndSuppressesDuplicateAlert()
     {
         var signal = CreateSignal();
-
         var signalGenerator = new FakeSignalGenerator(signal);
+        var signalPersistenceService = new FakeSignalPersistenceService(signal);
         var alertManager = new AlertManager();
 
         var repository = new FakeAlertTrackingStateRepository
@@ -115,13 +115,15 @@ public sealed class AlertProcessingServiceTests
             SimulateConcurrentInsertOnNextSave = true
         };
 
-        var service = new AlertProcessingService(signalGenerator, alertManager, repository);
+        //var service = new AlertProcessingService(signalGenerator, alertManager, repository);
+        var service = new AlertProcessingService(signalGenerator, signalPersistenceService, alertManager, repository);
 
         var result = await service.ProcessAsync(CreateSnapshot(), DateTimeOffset.UtcNow);
 
         Assert.Equal(2, repository.GetCallCount);
         Assert.Equal(2, repository.SaveCallCount);
         Assert.Equal(1, signalGenerator.GenerateCallCount);
+        Assert.Equal(1, signalPersistenceService.ProcessCallCount);
 
         Assert.Null(result.Alert);
         Assert.NotNull(result.TrackingState);
@@ -133,7 +135,10 @@ public sealed class AlertProcessingServiceTests
     [Fact]
     public async Task ProcessAsync_MaximumConcurrencyConflictsExceeded_ThrowsInvalidOperationException()
     {
-        var signalGenerator = new FakeSignalGenerator(CreateSignal());
+        var signal = CreateSignal();
+
+        var signalGenerator = new FakeSignalGenerator(signal);
+        var signalPersistenceService = new FakeSignalPersistenceService(signal);
 
         var alertManager = new AlertManager();
 
@@ -142,7 +147,7 @@ public sealed class AlertProcessingServiceTests
             SimulateConcurrencyConflictOnEverySave = true
         };
 
-        var service = new AlertProcessingService(signalGenerator, alertManager, repository);
+        var service = new AlertProcessingService(signalGenerator, signalPersistenceService, alertManager, repository);
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => service.ProcessAsync(CreateSnapshot(), DateTimeOffset.UtcNow));
 
@@ -158,8 +163,10 @@ public sealed class AlertProcessingServiceTests
     {
         using var cancellationTokenSource = new CancellationTokenSource();
 
-        var signalGenerator = new FakeSignalGenerator(CreateSignal());
+        var signal = CreateSignal();
 
+        var signalGenerator = new FakeSignalGenerator(signal);
+        var signalPersistenceService = new FakeSignalPersistenceService(signal);
         var alertManager = new AlertManager();
 
         var repository = new FakeAlertTrackingStateRepository
@@ -168,7 +175,7 @@ public sealed class AlertProcessingServiceTests
             CancellationTokenSource = cancellationTokenSource
         };
 
-        var service = new AlertProcessingService(signalGenerator, alertManager, repository);
+        var service = new AlertProcessingService(signalGenerator, signalPersistenceService, alertManager, repository);
 
         var exception = await Assert.ThrowsAnyAsync<OperationCanceledException>(
             () => service.ProcessAsync(CreateSnapshot(), DateTimeOffset.UtcNow, cancellationTokenSource.Token));
@@ -177,6 +184,45 @@ public sealed class AlertProcessingServiceTests
         Assert.Equal(1, repository.SaveCallCount);
         Assert.Equal(1, signalGenerator.GenerateCallCount);
     }
+
+
+    [Fact]
+    public async Task ProcessAsync_WeakSignalPendingPersistence_DoesNotModifyTrackingState()
+    {
+        var signal = CreateSignal();
+        var signalGenerator = new FakeSignalGenerator(signal);
+        var signalPersistenceService = new FakeSignalPersistenceService(null);
+        var alertManager = new FakeAlertManager();
+        var repository = new FakeAlertTrackingStateRepository
+        {
+            ExistingState = new StoredAlertTrackingState
+            {
+                State = CreateState(),
+                Version = "test-etag"
+            }
+        };
+
+        var service = new AlertProcessingService(signalGenerator, signalPersistenceService, alertManager, repository);
+
+        var evaluatedAt = DateTimeOffset.UtcNow;
+        var result = await service.ProcessAsync(CreateSnapshot(), evaluatedAt);
+
+        Assert.Same(signal, signalGenerator.GeneratedSignal);
+        Assert.Same(signal, signalPersistenceService.ReceivedSignal);
+        Assert.Equal(1, signalPersistenceService.ProcessCallCount);
+        Assert.Equal(0, alertManager.ProcessCallCount);
+
+        Assert.Null(result.Alert);
+        Assert.Null(result.TrackingState);
+
+        Assert.Null(alertManager.ReceivedSignal);
+        Assert.Null(alertManager.ReceivedState);
+
+        Assert.Equal(0, repository.GetCallCount);
+        Assert.Equal(0, repository.SaveCallCount);
+        Assert.False(repository.DeleteCalled);
+    }
+
 
     private static MarketIndicatorSnapshot CreateSnapshot()
     {
@@ -252,11 +298,14 @@ public sealed class AlertProcessingServiceTests
 
         public DateTimeOffset ReceivedEvaluatedAt { get; private set; }
 
+        public int ProcessCallCount { get; private set; }
+
         public AlertManagementResult Process(TradeSignal? signal, AlertTrackingState? currentState, DateTimeOffset evaluatedAtUtc)
         {
             ReceivedSignal = signal;
             ReceivedState = currentState;
             ReceivedEvaluatedAt = evaluatedAtUtc;
+            ProcessCallCount++;
 
             return Result;
         }
@@ -332,4 +381,29 @@ public sealed class AlertProcessingServiceTests
             return Task.CompletedTask;
         }
     }
+
+
+    private sealed class FakeSignalPersistenceService(TradeSignal? processedSignal) : ISignalPersistenceService
+    {
+        public int ProcessCallCount { get; private set; }
+        public TradeSignal? ReceivedSignal { get; private set; }
+        public TradingPair? ReceivedPair { get; private set; }
+        public CandleInterval ReceivedInterval { get; private set; }
+        public DateTimeOffset ReceivedEvaluatedAt { get; private set; }
+
+        public Task<TradeSignal?> ProcessAsync(TradeSignal? signal, TradingPair pair, CandleInterval interval, DateTimeOffset evaluatedAtUtc, 
+            CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            ProcessCallCount++;
+            ReceivedSignal = signal;
+            ReceivedPair = pair;
+            ReceivedInterval = interval;
+            ReceivedEvaluatedAt = evaluatedAtUtc;
+
+            return Task.FromResult(processedSignal);
+        }
+    }
+
 }

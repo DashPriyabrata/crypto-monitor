@@ -19,7 +19,8 @@ public static class DependencyInjection
         StorageTableNames.DailyNotificationBudgets,
         StorageTableNames.NotificationDeliveryClaims,
         StorageTableNames.PairNotificationClaims,
-        StorageTableNames.MarketCandles
+        StorageTableNames.MarketCandles,
+        StorageTableNames.SignalCandidateStates
     ];
 
     public static IServiceCollection AddStorage(this IServiceCollection services, IConfiguration configuration)
@@ -36,6 +37,8 @@ public static class DependencyInjection
 
         services.AddSingleton<IAlertTrackingStateRepository>(sp => new AlertTrackingStateRepository(
                 CreateTableClient(sp, StorageTableNames.AlertTrackingStates)));
+        services.AddSingleton<ISignalCandidateStateRepository>(sp => new SignalCandidateStateRepository(
+                CreateTableClient(sp, StorageTableNames.SignalCandidateStates)));
 
         services.AddSingleton<IPairNotificationClaimRepository>(sp => new PairNotificationClaimRepository(
                 CreateTableClient(sp, StorageTableNames.PairNotificationClaims)));

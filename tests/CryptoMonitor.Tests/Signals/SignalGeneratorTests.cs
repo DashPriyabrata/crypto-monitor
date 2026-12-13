@@ -1,5 +1,4 @@
-﻿
-using CryptoMonitor.Analysis.Signals.Services;
+﻿using CryptoMonitor.Analysis.Signals.Services;
 using CryptoMonitor.Domain.Enums;
 using CryptoMonitor.Domain.Indicators;
 using CryptoMonitor.Domain.Trading;
@@ -412,6 +411,84 @@ public sealed class SignalGeneratorTests
 
         Assert.Equal(EvidenceAssessment.Neutral, supportEvidence.Assessment);
         Assert.Equal(EvidenceAssessment.Neutral, resistanceEvidence.Assessment);
+    }
+
+    [Fact]
+    public void Generate_BearishTrendWithTwoBullishVotes_ReturnsNull()
+    {
+        var snapshot = CreateSnapshot(isBullish: false) with
+        {
+            Emas =
+            [
+                new EmaReading { Period = 20, Value = 110m },
+                new EmaReading { Period = 50, Value = 105m },
+                new EmaReading { Period = 200, Value = 95m }
+            ],
+            Rsi = new RsiReading
+            {
+                Period = 14,
+                Value = 60m
+            }
+            // MACD remains bearish: two bullish votes, one bearish vote.
+        };
+
+        var result = _generator.Generate(snapshot);
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public void Generate_BearishTrendWithThreeBullishVotes_ReturnsWeakBuySignal()
+    {
+        var snapshot = CreateSnapshot() with
+        {
+            MarketTrend = CreateTrend(TrendDirection.Bearish)
+        };
+
+        var result = _generator.Generate(snapshot);
+
+        Assert.NotNull(result);
+        Assert.Equal(SignalDirection.Buy, result.Direction);
+        Assert.Equal(SignalStrength.Weak, result.Strength);
+    }
+
+    [Fact]
+    public void Generate_BullishTrendWithTwoBearishVotes_ReturnsNull()
+    {
+        var snapshot = CreateSnapshot() with
+        {
+            Emas =
+            [
+                new EmaReading { Period = 20, Value = 90m },
+                new EmaReading { Period = 50, Value = 95m },
+                new EmaReading { Period = 200, Value = 105m }
+            ],
+            Rsi = new RsiReading
+            {
+                Period = 14,
+                Value = 40m
+            }
+            // MACD remains bullish: two bearish votes, one bullish vote.
+        };
+
+        var result = _generator.Generate(snapshot);
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public void Generate_BullishTrendWithThreeBearishVotes_ReturnsWeakSellSignal()
+    {
+        var snapshot = CreateSnapshot(isBullish: false) with
+        {
+            MarketTrend = CreateTrend(TrendDirection.Bullish)
+        };
+
+        var result = _generator.Generate(snapshot);
+
+        Assert.NotNull(result);
+        Assert.Equal(SignalDirection.Sell, result.Direction);
+        Assert.Equal(SignalStrength.Weak, result.Strength);
     }
 
     private static MarketIndicatorSnapshot CreateSnapshot(bool isBullish = true)

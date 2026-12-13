@@ -79,6 +79,15 @@ public sealed class SignalGenerator : ISignalGenerator
         // matching market trend and sufficient ADX.
         var allDirectionalIndicatorsAgree = isBuy ? buyVotes == 3 : sellVotes == 3;
 
+        var trendDirection = snapshot.MarketTrend?.Direction;
+
+        var isCounterTrend = (trendDirection == TrendDirection.Bullish && !isBuy) || (trendDirection == TrendDirection.Bearish && isBuy);
+
+        if (isCounterTrend && !allDirectionalIndicatorsAgree)
+        {
+            return null;
+        }
+
         var emaAlignmentConfirmed =
             ema200 is not null &&
             (isBuy
@@ -87,9 +96,7 @@ public sealed class SignalGenerator : ISignalGenerator
                 : ema20.Value < ema50.Value &&
                   ema50.Value < ema200.Value);
 
-        var trendConfirmed =
-            snapshot.MarketTrend?.Direction ==
-            (isBuy ? TrendDirection.Bullish : TrendDirection.Bearish);
+        var trendConfirmed = trendDirection == (isBuy ? TrendDirection.Bullish : TrendDirection.Bearish);
 
         var adxConfirmed = adx.HasValue && adx.Value >= MinimumAdx;
 

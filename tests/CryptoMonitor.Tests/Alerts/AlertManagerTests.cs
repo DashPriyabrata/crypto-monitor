@@ -288,6 +288,38 @@ public sealed class AlertManagerTests
         Assert.Equal(reversalResult.TrackingState!.CurrentAlertId, result.TrackingState.CurrentAlertId);
     }
 
+    [Fact]
+    public void Process_SameDirectionSignalBefore24Hours_DoesNotCreateNewEpisode()
+    {
+        var signal = CreateSignal(SignalDirection.Buy, SignalStrength.Weak);
+        var firstResult = _manager.Process(signal, null, signal.GeneratedAtUtc);
+
+        var evaluatedAt = signal.GeneratedAtUtc.AddHours(23).AddMinutes(59);
+        var result = _manager.Process(signal, firstResult.TrackingState, evaluatedAt);
+
+        Assert.Null(result.Alert);
+        Assert.Equal(firstResult.TrackingState!.CurrentEpisodeId, result.TrackingState!.CurrentEpisodeId);
+        Assert.Equal(firstResult.TrackingState.EpisodeStartedAtUtc, result.TrackingState.EpisodeStartedAtUtc);
+        Assert.Equal(evaluatedAt, result.TrackingState.LastEvaluatedAtUtc);
+    }
+
+    [Fact]
+    public void Process_SameDirectionSignalAfter24Hours_StartsNewEpisode()
+    {
+        var signal = CreateSignal(SignalDirection.Buy, SignalStrength.Weak);
+        var firstResult = _manager.Process(signal, null, signal.GeneratedAtUtc);
+
+        var evaluatedAt = signal.GeneratedAtUtc.AddHours(24);
+        var result = _manager.Process(signal, firstResult.TrackingState, evaluatedAt);
+
+        Assert.NotNull(result.Alert);
+        Assert.Equal(AlertType.BuyWarning, result.Alert.Type);
+
+        Assert.NotEqual(firstResult.TrackingState!.CurrentEpisodeId, result.TrackingState!.CurrentEpisodeId);
+        Assert.Equal(evaluatedAt, result.TrackingState!.EpisodeStartedAtUtc);
+        Assert.Equal(evaluatedAt, result.TrackingState.LastEvaluatedAtUtc);
+    }
+
     private static TradeSignal CreateSignal(SignalDirection direction, SignalStrength strength)
     {
         return new TradeSignal
