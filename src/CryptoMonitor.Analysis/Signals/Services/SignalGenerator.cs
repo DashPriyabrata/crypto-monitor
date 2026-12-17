@@ -1,5 +1,4 @@
-﻿
-using CryptoMonitor.Analysis.Signals.Interfaces;
+﻿using CryptoMonitor.Analysis.Signals.Interfaces;
 using CryptoMonitor.Domain.Enums;
 using CryptoMonitor.Domain.Evidence;
 using CryptoMonitor.Domain.Indicators;
@@ -56,18 +55,14 @@ public sealed class SignalGenerator : ISignalGenerator
         }
 
         // RSI directional evidence.
-        if (rsi >= MinimumBuyRsi && rsi < MaximumBuyRsi)
+        if (rsi > MinimumBuyRsi && rsi < MaximumBuyRsi)
             buyVotes++;
 
-        if (rsi > MinimumSellRsi && rsi <= MaximumSellRsi)
+        if (rsi > MinimumSellRsi && rsi < MaximumSellRsi)
             sellVotes++;
 
-        // Require at least two agreeing indicators.
-        // Conflicting directional evidence prevents a signal.
+        // Require at least two indicators to agree on direction.
         if (buyVotes < 2 && sellVotes < 2)
-            return null;
-
-        if (buyVotes >= 2 && sellVotes >= 2)
             return null;
 
         var direction = buyVotes >= 2 ? SignalDirection.Buy : SignalDirection.Sell;
@@ -81,13 +76,6 @@ public sealed class SignalGenerator : ISignalGenerator
 
         var trendDirection = snapshot.MarketTrend?.Direction;
 
-        var isCounterTrend = (trendDirection == TrendDirection.Bullish && !isBuy) || (trendDirection == TrendDirection.Bearish && isBuy);
-
-        if (isCounterTrend && !allDirectionalIndicatorsAgree)
-        {
-            return null;
-        }
-
         var emaAlignmentConfirmed =
             ema200 is not null &&
             (isBuy
@@ -97,20 +85,9 @@ public sealed class SignalGenerator : ISignalGenerator
                   ema50.Value < ema200.Value);
 
         var trendConfirmed = trendDirection == (isBuy ? TrendDirection.Bullish : TrendDirection.Bearish);
-
         var adxConfirmed = adx.HasValue && adx.Value >= MinimumAdx;
-
-        var isConfirmed =
-            allDirectionalIndicatorsAgree &&
-            emaAlignmentConfirmed &&
-            trendConfirmed &&
-            adxConfirmed;
-
-        var strength = !isConfirmed
-            ? SignalStrength.Weak
-            : adx!.Value >= StrongAdx
-                ? SignalStrength.Strong
-                : SignalStrength.Moderate;
+        var isConfirmed = allDirectionalIndicatorsAgree && emaAlignmentConfirmed && trendConfirmed && adxConfirmed;
+        var strength = !isConfirmed ? SignalStrength.Weak : adx!.Value >= StrongAdx ? SignalStrength.Strong : SignalStrength.Moderate;
 
         return new TradeSignal
         {
@@ -133,76 +110,62 @@ public sealed class SignalGenerator : ISignalGenerator
 
         var ema20 = snapshot.Emas.First(x => x.Period == 20);
         var ema50 = snapshot.Emas.First(x => x.Period == 50);
-        var ema200 = snapshot.Emas.FirstOrDefault(x => x.Period == 200);
 
         // Moving average evidence.
         var emaSupports = isBuy ? ema20.Value > ema50.Value : ema20.Value < ema50.Value;
+        var emaOpposes = isBuy ? ema20.Value < ema50.Value : ema20.Value > ema50.Value;
 
         evidence.Add(new SignalEvidence
         {
             Type = EvidenceType.MovingAverage,
-            Assessment = emaSupports
-                ? EvidenceAssessment.Supports
-                : EvidenceAssessment.Opposes,
-            Description = ema200 is null
-                ? emaSupports
-                    ? "EMA 20 and EMA 50 support the signal direction."
-                    : "EMA 20 and EMA 50 do not support the signal direction."
-                : emaSupports
-                    ? isBuy
-                        ? "EMA 20 and EMA 50 confirm bullish alignment."
-                        : "EMA 20 and EMA 50 confirm bearish alignment."
-                    : isBuy
-                        ? "EMA 20 and EMA 50 do not confirm bullish alignment."
-                        : "EMA 20 and EMA 50 do not confirm bearish alignment.",
+            Assessment = emaSupports ? EvidenceAssessment.Supports : emaOpposes ? EvidenceAssessment.Opposes : EvidenceAssessment.Neutral,
+            Description = emaSupports ? isBuy ? "EMA 20 and EMA 50 support bullish alignment." : "EMA 20 and EMA 50 support bearish alignment."
+                : emaOpposes ? isBuy ? "EMA 20 and EMA 50 do not support bullish alignment." : "EMA 20 and EMA 50 do not support bearish alignment."
+                    : "EMA 20 and EMA 50 are equal.",
             ObservedValue = ema20.Value,
             ObservedAtUtc = timestamp
         });
 
         // Market trend evidence.
         var trendDirection = snapshot.MarketTrend?.Direction;
-
         var trendSupports = isBuy ? trendDirection == TrendDirection.Bullish : trendDirection == TrendDirection.Bearish;
+        var trendOpposes = isBuy ? trendDirection == TrendDirection.Bearish : trendDirection == TrendDirection.Bullish;
 
         evidence.Add(new SignalEvidence
         {
             Type = EvidenceType.MarketTrend,
-            Assessment = trendSupports ? EvidenceAssessment.Supports : trendDirection is null or TrendDirection.Unknown
-                ? EvidenceAssessment.Neutral : EvidenceAssessment.Opposes,
+            Assessment = trendSupports ? EvidenceAssessment.Supports : trendOpposes ? EvidenceAssessment.Opposes : EvidenceAssessment.Neutral,
             Description = $"Current market trend: {trendDirection?.ToString() ?? "Unavailable"}.",
             ObservedAtUtc = timestamp
         });
 
         // MACD evidence.
         var macd = snapshot.Macd!;
-
-        var macdSupports = isBuy
-            ? macd.MacdLine > macd.SignalLine && macd.Histogram > 0
-            : macd.MacdLine < macd.SignalLine && macd.Histogram < 0;
+        var macdSupports = isBuy ? macd.MacdLine > macd.SignalLine && macd.Histogram > 0 : macd.MacdLine < macd.SignalLine && macd.Histogram < 0;
+        var macdOpposes = isBuy ? macd.MacdLine < macd.SignalLine && macd.Histogram < 0 : macd.MacdLine > macd.SignalLine && macd.Histogram > 0;
 
         evidence.Add(new SignalEvidence
         {
             Type = EvidenceType.Macd,
-            Assessment = macdSupports ? EvidenceAssessment.Supports : EvidenceAssessment.Opposes,
-            Description = macdSupports
-                ? isBuy ? "MACD confirms bullish momentum." : "MACD confirms bearish momentum."
-                : isBuy ? "MACD does not confirm bullish momentum." : "MACD does not confirm bearish momentum.",
+            Assessment = macdSupports ? EvidenceAssessment.Supports : macdOpposes ? EvidenceAssessment.Opposes : EvidenceAssessment.Neutral,
+            Description = macdSupports ? isBuy ? "MACD confirms bullish momentum." : "MACD confirms bearish momentum."
+                : macdOpposes ? isBuy ? "MACD indicates bearish momentum." : "MACD indicates bullish momentum." : "MACD momentum is mixed.",
             ObservedValue = macd.Histogram,
             ObservedAtUtc = timestamp
         });
 
         // RSI evidence.
         var rsi = snapshot.Rsi!.Value;
-
-        var rsiSupports = isBuy ? rsi >= MinimumBuyRsi && rsi < MaximumBuyRsi : rsi > MinimumSellRsi && rsi <= MaximumSellRsi;
+        var rsiSupports = isBuy ? rsi > MinimumBuyRsi && rsi < MaximumBuyRsi : rsi > MinimumSellRsi && rsi < MaximumSellRsi;
+        var rsiOpposes = isBuy ? rsi > MinimumSellRsi && rsi < MaximumSellRsi : rsi > MinimumBuyRsi && rsi < MaximumBuyRsi;
 
         evidence.Add(new SignalEvidence
         {
             Type = EvidenceType.Rsi,
-            Assessment = rsiSupports ? EvidenceAssessment.Supports : EvidenceAssessment.Opposes,
-            Description = rsiSupports
-                ? isBuy ? "RSI supports bullish momentum." : "RSI supports bearish momentum."
-                : isBuy ? "RSI does not support bullish momentum." : "RSI does not support bearish momentum.",
+            Assessment = rsiSupports ? EvidenceAssessment.Supports : rsiOpposes ? EvidenceAssessment.Opposes : EvidenceAssessment.Neutral,
+            Description = rsiSupports ? isBuy ? "RSI supports bullish momentum." : "RSI supports bearish momentum."
+                : rsiOpposes ? isBuy ? "RSI indicates bearish momentum." : "RSI indicates bullish momentum."
+                    : "RSI is neutral for the signal direction.",
             ObservedValue = rsi,
             ObservedAtUtc = timestamp
         });
@@ -213,7 +176,7 @@ public sealed class SignalGenerator : ISignalGenerator
             evidence.Add(new SignalEvidence
             {
                 Type = EvidenceType.Adx,
-                Assessment = adx >= MinimumAdx ? EvidenceAssessment.Supports : EvidenceAssessment.Neutral,
+                Assessment = EvidenceAssessment.Neutral,
                 Description = adx >= MinimumAdx ? "ADX indicates sufficient trend strength." : "ADX indicates a weak trend.",
                 ObservedValue = adx,
                 ObservedAtUtc = timestamp
@@ -228,7 +191,7 @@ public sealed class SignalGenerator : ISignalGenerator
             evidence.Add(new SignalEvidence
             {
                 Type = EvidenceType.Volume,
-                Assessment = volumeSupports ? EvidenceAssessment.Supports : EvidenceAssessment.Neutral,
+                Assessment = EvidenceAssessment.Neutral,
                 Description = volumeSupports ? "Current volume is above its average." : "Current volume is not above its average.",
                 ObservedValue = snapshot.Volume.CurrentVolume,
                 ObservedAtUtc = timestamp
@@ -279,7 +242,6 @@ public sealed class SignalGenerator : ISignalGenerator
         if (latestPriceAction is not null)
         {
             var supports = IsSupportingPriceAction(latestPriceAction.Pattern, direction);
-
             var opposes = IsOpposingPriceAction(latestPriceAction.Pattern, direction);
 
             evidence.Add(new SignalEvidence

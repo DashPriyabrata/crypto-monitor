@@ -283,7 +283,7 @@ public sealed class SignalGeneratorTests
 
         var volumeEvidence = Assert.Single(result.Evidence, x => x.Type == EvidenceType.Volume);
 
-        Assert.Equal(EvidenceAssessment.Supports, volumeEvidence.Assessment);
+        Assert.Equal(EvidenceAssessment.Neutral, volumeEvidence.Assessment);
     }
 
     [Fact]
@@ -369,7 +369,7 @@ public sealed class SignalGeneratorTests
 
         var adxEvidence = Assert.Single(result.Evidence, x => x.Type == EvidenceType.Adx);
 
-        Assert.Equal(EvidenceAssessment.Supports, adxEvidence.Assessment);
+        Assert.Equal(EvidenceAssessment.Neutral, adxEvidence.Assessment);
         Assert.Equal(snapshot.Adx!.Adx, adxEvidence.ObservedValue);
     }
 
@@ -414,7 +414,7 @@ public sealed class SignalGeneratorTests
     }
 
     [Fact]
-    public void Generate_BearishTrendWithTwoBullishVotes_ReturnsNull()
+    public void Generate_BearishTrendWithTwoBullishVotes_ReturnsWeakBuy()
     {
         var snapshot = CreateSnapshot(isBullish: false) with
         {
@@ -434,7 +434,12 @@ public sealed class SignalGeneratorTests
 
         var result = _generator.Generate(snapshot);
 
-        Assert.Null(result);
+        Assert.NotNull(result);
+        Assert.Equal(SignalDirection.Buy, result.Direction);
+        Assert.Equal(SignalStrength.Weak, result.Strength);
+
+        var trendEvidence = Assert.Single(result.Evidence, x => x.Type == EvidenceType.MarketTrend);
+        Assert.Equal(EvidenceAssessment.Opposes, trendEvidence.Assessment);
     }
 
     [Fact]
@@ -453,9 +458,9 @@ public sealed class SignalGeneratorTests
     }
 
     [Fact]
-    public void Generate_BullishTrendWithTwoBearishVotes_ReturnsNull()
+    public void Generate_BullishTrendWithTwoBearishVotes_ReturnsWeakSell()
     {
-        var snapshot = CreateSnapshot() with
+        var snapshot = CreateSnapshot(isBullish: true) with
         {
             Emas =
             [
@@ -473,7 +478,12 @@ public sealed class SignalGeneratorTests
 
         var result = _generator.Generate(snapshot);
 
-        Assert.Null(result);
+        Assert.NotNull(result);
+        Assert.Equal(SignalDirection.Sell, result.Direction);
+        Assert.Equal(SignalStrength.Weak, result.Strength);
+
+        var trendEvidence = Assert.Single(result.Evidence, x => x.Type == EvidenceType.MarketTrend);
+        Assert.Equal(EvidenceAssessment.Opposes, trendEvidence.Assessment);
     }
 
     [Fact]
